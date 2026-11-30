@@ -197,8 +197,7 @@
             ['Store Name:', storeLabel(v.store)],
             ['Date/Time of Incident:', formatStamp(incidentDate(v))],
             ['Report No.:', v.violationNumber || v.id],
-            ['Location:', v.location],
-            ['Reported By:', v.reportedByName || v.reportedBy]
+            ['Location:', v.location]
         ];
         var labelW = 150;
         var valueW = pageW - marginX * 2 - labelW;
@@ -260,8 +259,7 @@
             ['Store Name', storeLabel(v.store)],
             ['Date/Time of Incident', formatStamp(incidentDate(v))],
             ['Report No.', v.violationNumber || v.id],
-            ['Location', v.location],
-            ['Reported By', v.reportedByName || v.reportedBy]
+            ['Location', v.location]
         ].map(function (r) {
             return '<tr><th>' + escapeHTML(r[0]) + '</th><td>'
                 + escapeHTML(r[1] == null || r[1] === '' ? '—' : r[1]) + '</td></tr>';
