@@ -669,14 +669,11 @@ async function verifyOwnerDashboardLink() {
  */
 function buildAccessApprovedEmail(ticket, accessExpiresAt) {
     const label = ticketEmailLabel(ticket);
-    // ⚠️ SAME LINK AS THE APPROVAL EMAIL, ON PURPOSE.
-    // This used to point at the login-free Track portal (submit-ticket.html?track=)
-    // with "click Track Ticket Status". But an approved ticket is read in ONE
-    // place — the Owner Dashboard report modal — and the approval email already
-    // deep-links there. Sending a second email to a different page for the same
-    // ticket was simply inconsistent: the recipient had to learn two mechanisms
-    // for one modal. Both emails now resolve the identical deep link.
-    const ticketUrl = resolveOwnerTicketUrl(label);
+    // Public requesters (no Area Manager account) land on the login-free Track
+    // portal (submit-ticket.html?track=...). Area Managers / Store users keep
+    // the Owner Dashboard deep link (ownerdashboard.html?ticket=...).
+    const isPublicRequester = ticket && ticket.filedByRole === 'public';
+    const ticketUrl = isPublicRequester ? resolveTrackUrl(label) : resolveOwnerTicketUrl(label);
     const dashboardUrl = resolveOwnerDashboardUrl();
     const senderName = String(emailConfigValue('senderName', 'Jiangnan Command Center'));
 
@@ -711,11 +708,11 @@ function buildAccessApprovedEmail(ticket, accessExpiresAt) {
         '',
         '   Ticket Number:  ' + label,
         '',
-        'View it on your Owner Dashboard:',
+        isPublicRequester ? 'Track your ticket on the public portal:' : 'View it on your Owner Dashboard:',
         ticketUrl,
         '',
-        '  -> sign in with your account',
-        '  -> ticket ' + label + ' will open automatically.'
+        isPublicRequester ? '  -> open the link above to view your ticket again' : '  -> sign in with your account',
+        isPublicRequester ? '  -> no sign-in required; enter your ticket number and contact' : '  -> ticket ' + label + ' will open automatically.'
     ];
     if (windowLine) lines.push('', windowLine);
     lines.push('', senderName);
@@ -733,10 +730,13 @@ function buildAccessApprovedEmail(ticket, accessExpiresAt) {
         '</span></p>',
         '<p style="margin:0 0 18px">',
         '<a href="' + escapeEmailHtml(ticketUrl) + '" style="display:inline-block;background:#15803d;color:#ffffff;font-weight:700;font-size:16px;text-decoration:none;padding:14px 28px;border-radius:8px">',
-        'Open my Owner Dashboard &rarr;</a>',
+        isPublicRequester ? 'Track My Ticket &rarr;</a>' : 'Open my Owner Dashboard &rarr;</a>',
         '</p>',
-        '<p style="margin:0 0 6px;color:#475569">Sign in with your account and ticket <strong>'
-            + escapeEmailHtml(label) + '</strong> opens automatically.</p>',
+        '<p style="margin:0 0 6px;color:#475569">' +
+        (isPublicRequester
+            ? 'No sign-in required — open the link above, then enter your ticket number and the contact you used when filing.'
+            : 'Sign in with your account and ticket <strong>' + escapeEmailHtml(label) + '</strong> opens automatically.') +
+        '</p>',
         '<p style="margin:0 0 6px;font-size:12px;color:#64748b">If the button does not work, paste this '
             + 'into your browser:<br><a href="' + escapeEmailHtml(ticketUrl) + '" style="color:#15803d;word-break:break-all">'
             + escapeEmailHtml(ticketUrl) + '</a></p>',

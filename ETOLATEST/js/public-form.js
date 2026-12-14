@@ -28,6 +28,10 @@
             : '<i class="fas fa-paper-plane"></i> Submit Ticket';
     }
     function showTrackModal() {
+        if (typeof window.openTrackModal === 'function') {
+            window.openTrackModal();
+            return;
+        }
         if (trackModal) trackModal.classList.add('active');
         var trackInput = document.getElementById('trackTicketInput');
         if (trackInput) trackInput.focus();
@@ -57,7 +61,14 @@
     });
     if (btnTrackMyTicket) btnTrackMyTicket.addEventListener('click', function () {
         if (successModal) successModal.style.display = 'none';
+        var val = ticketNumberEl ? String(ticketNumberEl.textContent || '').trim() : '';
         showTrackModal();
+        if (val && val !== '\u2014') {
+            var trackInput = document.getElementById('trackTicketInput');
+            var trackContactInput = document.getElementById('trackContactInput');
+            if (trackInput) trackInput.value = val;
+            if (trackContactInput) trackContactInput.focus();
+        }
     });
     // One entry per picked file: { name, status: 'uploading'|'done'|'failed', pct }.
     // `uploadedAttachments` holds only the finished uploads, which is what is

@@ -1389,6 +1389,10 @@
                     <i class="fas fa-hourglass-half" style="color:var(--color-warning);"></i>
                     <p>Your ticket is still being processed. Ticket details and the resolution will be shown here once it has been reviewed and approved.</p>
                 </div>
+                <div id="trackHrInvestigation" class="track-not-found" style="display:none;">
+                    <i class="fas fa-user-shield" style="color:var(--color-primary);"></i>
+                    <p>This ticket is currently under private investigation by our HR team. Report details and footage are not available here.</p>
+                </div>
                 <div class="track-loading" id="trackLoading" style="display:none;">
                     <i class="fas fa-spinner fa-spin"></i> Verifying credentials...
                 </div>
@@ -1429,6 +1433,7 @@
             var trackNotFound = document.getElementById('trackNotFound');
             var trackNotFoundMsg = document.getElementById('trackNotFoundMsg');
             var trackPendingApproval = document.getElementById('trackPendingApproval');
+            var trackHrInvestigation = document.getElementById('trackHrInvestigation');
             var trackExpired = document.getElementById('trackExpired');
             var trackExpiredMsg = document.getElementById('trackExpiredMsg');
             // ===== Re-access request (shown inside the expired notice) =====
@@ -1679,6 +1684,7 @@
                 trackResult.style.display = 'none';
                 trackNotFound.style.display = 'none';
                 trackPendingApproval.style.display = 'none';
+                if (trackHrInvestigation) trackHrInvestigation.style.display = 'none';
                 if (trackExpired) trackExpired.style.display = 'none';
                 trackLoading.style.display = 'none';
                 hideValidationError();
@@ -1712,6 +1718,7 @@
                     setTimeout(function() { trackInput.focus(); }, 100);
                 }
             }
+            window.openTrackModal = openTrackModal;
 
             function closeTrackModalFn() {
                 trackModal.classList.remove('active');
@@ -1767,7 +1774,7 @@
                     footage = data.resolvedAdditionalFootage.slice();
                 }
                 var requester = Array.isArray(data.requesterAttachments) ? data.requesterAttachments : null;
-                var keyOf = function(a) { return (a && (a.public_id || a.secure_url)) || ''; };
+                var keyOf = function(a) { return (a && (a.public_id || a.publicId || a.secure_url || a.url)) || ''; };
                 var keySet = function(list) { return new Set((list || []).map(keyOf).filter(Boolean)); };
                 // Operator explicitly attached report files — use only those.
                 if (footage.length > 0) {
@@ -1797,6 +1804,42 @@
             //  Clicking a picture/clip opens the in-app viewer below; every
             //  other type keeps the browser's own "open in a new tab".
             // ============================================================
+
+            // ============================================================
+            //  ATTACHMENT RENDERING HELPERS (self-contained for submit-ticket.html)
+            // ============================================================
+            function submitEscapeHTML(str) {
+                if (str == null) return '';
+                return String(str)
+                    .replace(/&/g, '&amp;')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;')
+                    .replace(/"/g, '&quot;')
+                    .replace(/'/g, '&#39;');
+            }
+
+            function submitGetAttachmentIcon(resourceType, format) {
+                var fmt = String(format || '').toLowerCase();
+                if (resourceType === 'image') return 'fa-file-image';
+                if (resourceType === 'video') return 'fa-file-video';
+                if (fmt === 'pdf') return 'fa-file-pdf';
+                if (fmt === 'doc' || fmt === 'docx') return 'fa-file-word';
+                if (fmt === 'xls' || fmt === 'xlsx' || fmt === 'csv') return 'fa-file-excel';
+                if (fmt === 'ppt' || fmt === 'pptx') return 'fa-file-powerpoint';
+                if (fmt === 'zip' || fmt === 'rar' || fmt === '7z') return 'fa-file-archive';
+                if (fmt === 'txt') return 'fa-file-alt';
+                return 'fa-file';
+            }
+
+            function submitGetAttachmentColor(format) {
+                var fmt = String(format || '').toLowerCase();
+                if (fmt === 'pdf') return '#dc2626';
+                if (fmt === 'doc' || fmt === 'docx') return '#2563eb';
+                if (fmt === 'xls' || fmt === 'xlsx' || fmt === 'csv') return '#16a34a';
+                if (fmt === 'ppt' || fmt === 'pptx') return '#ea580c';
+                if (fmt === 'zip' || fmt === 'rar' || fmt === '7z') return '#ca8a04';
+                return '#64748b';
+            }
 
             /**
              * Cloudinary delivery URL for a small square thumbnail.
@@ -1858,8 +1901,8 @@
              * @returns {string} the tile's HTML
              */
             function trackAttachmentTileHtml(att, index) {
-                var url = (att && att.secure_url) || '';
-                var name = (att && att.name) || ('Attachment ' + (index + 1));
+                var url = (att && (att.secure_url || att.url)) || '';
+                var name = (att && (att.name || att.fileName)) || ('Attachment ' + (index + 1));
                 var kind = trackAttachmentKind(att);
                 var safeName = submitEscapeHTML(name);
                 var icon = submitGetAttachmentIcon(att && att.resource_type, att && att.format);
@@ -1875,7 +1918,7 @@
                     '<div class="track-attachment-thumb">' +
                         '<i class="fas ' + icon + ' track-attachment-icon" style="color:' + color + ';" aria-hidden="true"></i>' +
                         (thumb
-                            ? '<img class="track-attachment-thumb-img" src="' + submitEscapeHTML(thumb) + '" alt="" loading="lazy" decoding="async">'
+                            ? '<img class="track-attachment-thumb-img" src="' + submitEscapeHTML(thumb) + '" alt="" decoding="async">'
                             : '') +
                         (kind === 'video'
                             ? '<i class="fas fa-play track-attachment-play" aria-hidden="true"></i>'
@@ -1894,7 +1937,7 @@
             function renderTrackAttachments(container, list, emptyText) {
                 if (!container) return;
                 var items = Array.isArray(list)
-                    ? list.filter(function(a) { return a && a.secure_url; })
+                    ? list.filter(function(a) { return a && (a.secure_url || a.url); })
                     : [];
                 if (items.length === 0) {
                     container.innerHTML = emptyText || '\u2014';
@@ -2023,15 +2066,14 @@
                 }
                 // Hide requester details (Branch / Incident / Description) for
                 // public tickets — only the Approved Report header is shown.
-                if (isPublicTicket) {
-                    var branchField = document.querySelector('#trackResultBody .track-field:first-child');
-                    var incidentField = document.querySelector('#trackResultBody .track-field:nth-child(2)');
-                    var descField = document.getElementById('trackDisplayDescription')
-                        ? document.getElementById('trackDisplayDescription').closest('.track-field') : null;
-                    if (branchField) branchField.style.display = 'none';
-                    if (incidentField) incidentField.style.display = 'none';
-                    if (descField) descField.style.display = 'none';
-                }
+                // Always toggle both ways so a Store lookup after a public lookup restores them.
+                var branchField = document.querySelector('#trackResultBody .track-field:first-child');
+                var incidentField = document.querySelector('#trackResultBody .track-field:nth-child(2)');
+                var descField = document.getElementById('trackDisplayDescription')
+                    ? document.getElementById('trackDisplayDescription').closest('.track-field') : null;
+                if (branchField) branchField.style.display = isPublicTicket ? 'none' : '';
+                if (incidentField) incidentField.style.display = isPublicTicket ? 'none' : '';
+                if (descField) descField.style.display = isPublicTicket ? 'none' : '';
                 // ===== 2-Day Tracking Access: show when the viewing window ends =====
                 var accessUntilEl = document.getElementById('trackAccessUntil');
                 if (accessUntilEl) {
@@ -2139,13 +2181,29 @@ document.getElementById('trackDisplayBranch').textContent = data.branch || '\u20
                 trackResult.style.display = 'none';
                 trackNotFound.style.display = 'none';
                 trackPendingApproval.style.display = 'none';
+                if (trackHrInvestigation) trackHrInvestigation.style.display = 'none';
                 if (trackExpired) trackExpired.style.display = 'none';
                 clearReopenState();
                 trackLoading.style.display = 'block';
 
-                // Lookup ticket by exact document ID (ticket number).
+                // Lookup ticket by exact document ID (ticket number), normalizing lowercase
+                // first and falling back to raw casing only if needed.
                 // SECURITY: this is an exact match only — no partial/fuzzy matching.
-                db.collection('tickets').doc(ticketNumber).get().then(function(doc) {
+                var normalizedId = ticketNumber.toLowerCase();
+                var fetchTicketDoc = function(id) {
+                    return db.collection('tickets').doc(id).get();
+                };
+                fetchTicketDoc(normalizedId).then(function(doc) {
+                    if (!doc.exists && ticketNumber !== normalizedId) {
+                        return fetchTicketDoc(ticketNumber);
+                    }
+                    return doc;
+                }, function(err) {
+                    if (err && err.code === 'permission-denied' && ticketNumber !== normalizedId) {
+                        return fetchTicketDoc(ticketNumber);
+                    }
+                    throw err;
+                }).then(function(doc) {
                     trackLoading.style.display = 'none';
 
                     if (!doc.exists) {
@@ -2154,13 +2212,16 @@ document.getElementById('trackDisplayBranch').textContent = data.branch || '\u20
                         return;
                     }
 
-                    var data = doc.data();
+                    var data = Object.assign({ id: doc.id }, doc.data());
                     // Two-factor verification: check contact OR email match
-                    var contactMatch = data.contact && data.contact.toLowerCase() === contactValue.toLowerCase();
-                    var emailMatch = data.email && data.email.toLowerCase() === contactValue.toLowerCase();
+                    var normalizedInputContact = contactValue.toLowerCase();
+                    var contactStr = data.contact != null ? String(data.contact).trim().toLowerCase() : '';
+                    var emailStr = data.email != null ? String(data.email).trim().toLowerCase() : '';
+                    var contactMatch = contactStr !== '' && contactStr === normalizedInputContact;
+                    var emailMatch = emailStr !== '' && emailStr === normalizedInputContact;
 
                     if (contactMatch || emailMatch) {
-            // ===== Visibility rule: PENDING tickets are NOT shown =====
+                        // ===== Visibility rule: PENDING tickets are NOT shown =====
                         // While a ticket is Pending, In Progress, awaiting
                         // superadmin approval, or sent back For Revision, the
                         // reporter only sees an informational notice. The full
@@ -2170,6 +2231,11 @@ document.getElementById('trackDisplayBranch').textContent = data.branch || '\u20
                         var isApproved = approvalStatus === 'approved';
                         if (!isApproved) {
                             trackPendingApproval.style.display = 'block';
+                            return;
+                        }
+                        // ===== HR-only investigation tickets stay private =====
+                        if (data.ticketTransferTo === 'hr') {
+                            if (trackHrInvestigation) trackHrInvestigation.style.display = 'block';
                             return;
                         }
                         // ===== 2-Day Tracking Access: approved tickets expire =====
@@ -2205,10 +2271,17 @@ document.getElementById('trackDisplayBranch').textContent = data.branch || '\u20
                             renderReopenRequests(data);
                             return;
                         }
-                        // Ticket is approved by the superadmin — show details
-                        currentTrackTicketId = doc.id;
-                        currentTrackData = data;
-                        displayTicketData(data);
+                        // Ticket is approved by the superadmin — stamp first-open access window, then show details
+                        var finishDisplay = function() {
+                            currentTrackTicketId = doc.id;
+                            currentTrackData = data;
+                            displayTicketData(data);
+                        };
+                        if (typeof window.markTrackingAccessOpened === 'function') {
+                            window.markTrackingAccessOpened(data).then(finishDisplay, finishDisplay);
+                        } else {
+                            finishDisplay();
+                        }
                     } else {
                         // Credentials do not match
                         trackNotFoundMsg.textContent = 'Ticket number and contact/email combination do not match. Please verify your credentials.';
@@ -2217,7 +2290,11 @@ document.getElementById('trackDisplayBranch').textContent = data.branch || '\u20
                 }).catch(function(err) {
                     trackLoading.style.display = 'none';
                     console.error('Lookup error:', err);
-                    trackNotFoundMsg.textContent = 'An error occurred while searching. Please try again.';
+                    if (err && err.code === 'permission-denied') {
+                        trackNotFoundMsg.textContent = 'Ticket not found or still awaiting review and approval. Please check your ticket number or try again once you receive the approval email.';
+                    } else {
+                        trackNotFoundMsg.textContent = 'An error occurred while searching. Please try again.';
+                    }
                     trackNotFound.style.display = 'block';
                 });
             }
